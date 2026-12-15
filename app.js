@@ -10,7 +10,7 @@ const classes=Object.keys(C.classes), catalog=C.all.map(c=>c.id), levels={easy:'
 const hasLevel=id=>Object.hasOwn(levels,id);
 const icon={ember:'✹',grove:'❦',forge:'⬡'};
 const labels={taunt:'盾',shield:'圣',rush:'冲',lifesteal:'吸'};
-let faction=classes.includes(query.get('hero'))?query.get('hero'):get('hero','ember');if(!classes.includes(faction))faction='ember';
+let faction=classes.includes(query.get('hero'))?query.get('hero'):challenge?'ember':get('hero','ember');if(!classes.includes(faction))faction='ember';
 let game=null,options=null,selected=null,mulliganSet=new Set(),draft=[],draftFaction='ember';
 let generation=0,aiTimer=null,lastEventId=0,toastTimer=null,lastDamage={},sound=!!get('sound',false),audio=null,attackPair=null;
 let records=get('records',{wins:0,losses:0,draws:0}),openBefore=null,returnFocus=null,matchSaved=null;
@@ -42,6 +42,7 @@ function begin(rematch=false){
  generation++;clearTimeout(aiTimer);selected=null;mulliganSet.clear();lastEventId=0;elapsedAI=0;attackPair=null;
  const difficulty=hasLevel($('difficulty').value)?$('difficulty').value:'normal';
  if(!rematch||!options){options={seed:challenge?Number(querySeed):randomSeed(),faction,difficulty:challenge&&hasLevel(query.get('level'))?query.get('level'):difficulty,deck:challenge?(sharedDeck()||C.starter(faction)):localDeck(faction)};if(challenge&&classes.includes(query.get('foe')))options.enemy=query.get('foe');}
+ else if(!challenge)options={...options,seed:randomSeed()};
  game=new Engine.Game(options);options.deck=game.validDeck(options.deck,options.faction);options.seed=game.state.seed;options.enemy=game.state.players[1].faction;
  $('lobby').hidden=true;$('match').hidden=false;document.body.classList.add('battling');$('result').hidden=true;$('match-label').textContent=levels[options.difficulty]+'对局 · '+C.classes[options.faction].name+' 对 '+C.classes[options.enemy].name;
  $('journal-art').src='assets/hero-'+options.enemy+'.svg';$('journal-hero-name').textContent=C.classes[options.enemy].hero+' · '+C.classes[options.enemy].name;
@@ -118,6 +119,7 @@ function finish(){generation++;clearTimeout(aiTimer);selected=null;const win=gam
  const beat=friendRounds();$('result-description').textContent=win?(challenge&&beat?(game.state.round<=beat?'你用 '+game.state.round+' 回合获胜，追平或超过了朋友 '+beat+' 回合的成绩。':'赢下来了！朋友用了 '+beat+' 回合，你用了 '+game.state.round+' 回合。'):'你的随从与法术，完成了最后的配合。'):draw?'两个英雄同时倒下。下一局再分胜负。':'试试保留更低费的起手牌，优先处理威胁随从。';
  const p=game.state.players[0];$('result-stats').innerHTML=`<div><b>${game.state.round}</b><small>交锋回合</small></div><div><b>${Math.max(0,p.hp)}</b><small>剩余生命</small></div><div><b>${levels[options.difficulty]}</b><small>对手强度</small></div>`;
  $('share-feedback').textContent='';$('share-fallback').hidden=true;playSound(win?'win':'lose');const gen=generation;setTimeout(()=>{if(gen===generation)openModal('result');},650);
+ $('rematch').innerHTML=(challenge?'重试同局':'再战一局')+' <span>→</span>';
 }
 function saveMatch(){if(!game||game.state.phase==='finished')return;put('match',{version:1,state:game.getState(),options});}
 function backLobby(){generation++;clearTimeout(aiTimer);currentFocusModal=null;document.querySelectorAll('.overlay').forEach(el=>el.hidden=true);$('match').hidden=true;$('lobby').hidden=false;document.body.classList.remove('battling');$('journal').classList.remove('open');selected=null;matchSaved=null;put('match',null);if(!challenge)$('challenge-banner').hidden=true;renderHeroes();window.scrollTo({top:0,behavior:'instant'});$('start-button').focus({preventScroll:true});}
@@ -163,7 +165,7 @@ $('share-challenge').addEventListener('click',share);$('close-detail').addEventL
 $('leave-button').addEventListener('click',()=>openModal('confirm-leave'));$('stay-button').addEventListener('click',()=>closeModal('confirm-leave'));$('confirm-leave-button').addEventListener('click',backLobby);
 $('battle-log-button').addEventListener('click',()=>$('journal').classList.toggle('open'));$('close-log').addEventListener('click',()=>$('journal').classList.remove('open'));
 $('sound').addEventListener('click',()=>{sound=!sound;put('sound',sound);$('sound').setAttribute('aria-pressed',String(sound));$('sound').setAttribute('aria-label',sound?'关闭音效':'开启音效');if(sound)playSound('select');});
-$('difficulty').value=challenge&&hasLevel(query.get('level'))?query.get('level'):hasLevel(get('difficulty','normal'))?get('difficulty','normal'):'normal';$('difficulty').addEventListener('change',()=>{leaveChallenge();put('difficulty',$('difficulty').value);renderHeroes();});
+$('difficulty').value=challenge?(hasLevel(query.get('level'))?query.get('level'):'normal'):hasLevel(get('difficulty','normal'))?get('difficulty','normal'):'normal';$('difficulty').addEventListener('change',()=>{leaveChallenge();put('difficulty',$('difficulty').value);renderHeroes();});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
   if(!$('card-detail').hidden){closeDetail();return;}for(const id of['rules','builder','confirm-leave'])if(!$(id).hidden){closeModal(id);return;}if(selected){selected=null;render();return;}$('journal').classList.remove('open');
