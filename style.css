@@ -11,3 +11,4 @@ body.battling .site-header{height:56px}body.battling .brand{font-size:14px}body.
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 .card-library{grid-auto-rows:max-content}.library-card{min-height:135px}.library-card img{flex:none}.library-card>strong{flex:none}.library-card>small{min-height:25px;flex:none}
 @media(max-width:700px){.library-card{min-height:118px}.library-card>small{min-height:31px}.library-card>strong{line-height:1.5}}
+#share-input{font-size:16px;width:100%;min-height:42px;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}#share-fallback{display:block;text-align:left;font-size:11px;line-height:1.7;margin-top:9px}

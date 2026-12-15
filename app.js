@@ -131,9 +131,9 @@ function renderBuilder(){const counts={};draft.forEach(id=>counts[id]=(counts[id
  $('builder-message').textContent=draft.length===20?'牌组已满。点击右侧卡牌减去后，可再加入新牌。':'还需要 '+(20-draft.length)+' 张卡牌。';
 }
 function shareLink(){const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('seed',options.seed);url.searchParams.set('hero',options.faction);url.searchParams.set('foe',options.enemy);url.searchParams.set('level',options.difficulty);url.searchParams.set('deck',options.deck.map(id=>catalog.indexOf(id).toString(36)).join('.'));if(game.state.winner===0)url.searchParams.set('beat',game.state.round);url.searchParams.set('won',game.state.winner===0?'1':'0');return url.href;}
-async function share(){const link=shareLink();let done=false;try{await navigator.clipboard.writeText(link);done=true;}catch{/* The selected link below works without Clipboard API. */}
- if(!done){$('share-fallback').hidden=false;$('share-input').value=link;$('share-input').focus();$('share-input').select();$('share-input').setSelectionRange(0,link.length);try{done=document.execCommand('copy');}catch{}}
- if(done)$('share-fallback').hidden=true;$('share-feedback').textContent=done?'挑战已复制。朋友会使用相同英雄、卡组和初始发牌，换牌与操作会改变战况。':'已选中挑战链接，可长按复制。';
+async function share(){const link=shareLink();$('share-input').value=link;$('share-fallback').hidden=false;let done=false;try{await navigator.clipboard.writeText(link);done=true;}catch{/* The visible link below works without Clipboard API. */}
+ if(!done){$('share-input').focus();$('share-input').select();$('share-input').setSelectionRange(0,link.length);try{done=document.execCommand('copy');}catch{}}
+ $('share-feedback').textContent=done?'挑战已复制。也可长按下方链接复制。朋友会使用相同英雄、卡组和初始发牌。':'已选中挑战链接，可长按复制。';
 }
 // Events are delegated so a freshly drawn card has the same touch and keyboard behavior.
 $('heroes').addEventListener('click',e=>{const b=e.target.closest('[data-hero]');if(!b)return;if(faction!==b.dataset.hero)leaveChallenge();faction=b.dataset.hero;put('hero',faction);renderHeroes();playSound('select');});
