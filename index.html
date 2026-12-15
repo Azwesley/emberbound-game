@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#18232b">
+<title>余烬牌局 · Emberbound</title>
+<meta name="description" content="一场掌心里的奇幻卡牌对决。三位英雄、原创卡牌、自由组牌，用随从与法术赢下你的下一场。无需下载，打开即玩。">
+<meta property="og:title" content="余烬牌局 · 来下一局"><meta property="og:description" content="焰术、林地、星铸。选择你的英雄，组起牌组，打一场认真的卡牌对决。"><meta property="og:image" content="https://azwesley.github.io/emberbound-game/assets/hero-ember.svg"><meta property="og:type" content="website">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css?v=1">
+<script defer src="cards.js?v=1"></script><script defer src="engine.js?v=1"></script><script defer src="app.js?v=1"></script>
+</head>
+<body>
+<div class="app" id="app">
+<header class="site-header">
+<a class="brand" href="./" aria-label="余烬牌局首页"><img src="icon.svg" width="32" height="32" alt=""><span>余烬牌局<small>EMBERBOUND</small></span></a>
+<div class="header-right"><span class="build-label">原创卡牌 · 单人对战</span><button class="icon-button" id="sound" aria-label="开启音效" aria-pressed="false">♫</button><button class="icon-button" id="rules-button" aria-label="玩法说明">?</button></div>
+</header>
+<main id="lobby" class="lobby">
+<div class="lobby-heading"><div><p class="eyebrow"><span></span> 卡牌已洗好，就等你了</p><h1>下一张牌，<br>由你决定。</h1><p class="lead">召唤盟友，掌控法术。<br class="mobile-only">在一场真正的交锋里，找到自己的打法。</p></div><div class="lobby-seal" aria-hidden="true"><div>✦</div><span>THE EMBER TABLE</span></div></div>
+<div class="section-title"><h2>选择你的英雄</h2><span>三种风格，同一张牌桌</span></div>
+<div id="heroes" class="heroes" role="group" aria-label="选择英雄"></div>
+<div class="lobby-bottom"><div class="lobby-options"><label for="difficulty">对手强度<select id="difficulty"><option value="easy">轻松 · 熟悉规则</option><option value="normal" selected>标准 · 正式交锋</option><option value="hard">进阶 · 深思熟虑</option></select></label><button class="text-button" id="builder-button">查看牌组 <span>↗</span></button><span class="save-note" id="save-note">20 张卡牌 · 5 个随从位 · 无需注册</span></div><button class="primary large" id="start-button"><span>开始对决</span><span aria-hidden="true">→</span></button></div>
+<div id="challenge-banner" class="challenge-banner" hidden></div>
+<footer class="lobby-footer"><span>原创角色与美术 · 无付费抽卡</span><span id="record">本机战绩 0 胜 / 0 负</span></footer>
+</main>
+<main id="match" class="match" hidden>
+<div class="battle-topbar"><button class="text-button" id="leave-button">‹ 离开牌桌</button><span id="match-label">标准对局</span><button class="text-button" id="battle-log-button">战况 <span id="log-count"></span></button></div>
+<div class="battle-layout">
+<section class="battlefield" id="battlefield" aria-label="卡牌战场">
+<div class="enemy-hand" id="enemy-hand" aria-label="对手手牌"></div>
+<div id="opponent-hero" class="hero-strip enemy-strip"></div>
+<div class="board-row enemy-board" id="enemy-board" aria-label="敌方随从"></div>
+<div class="battle-divider"><span id="turn-indicator" aria-live="polite">你的回合</span><span id="selection-hint">选择手牌，或点击随从发起攻击</span><div class="selection-actions"><button class="text-button" id="inspect-selected" hidden>详情</button><button class="primary compact" id="play-selected" hidden>打出卡牌</button><button class="cancel-select" id="cancel-select" hidden>取消</button></div></div>
+<div class="board-row own-board" id="own-board" aria-label="己方随从"></div>
+<div id="player-hero" class="hero-strip own-strip"></div>
+<div class="hand-zone"><div class="hand-heading"><span>你的手牌 <b id="hand-count">0</b></span><span id="mana-text">1 / 1 法力</span><span id="hand-notice"></span></div><div class="hand" id="hand" aria-label="你的手牌"></div></div>
+<div class="battle-controls"><div class="deck-remaining"><span class="deck-icon" aria-hidden="true">▱</span><span id="deck-count">牌库 16</span><span id="remaining-actions"></span></div><button class="primary" id="end-turn">结束回合 <span>→</span></button></div>
+<div id="battle-effect" class="battle-effect" aria-hidden="true"></div>
+</section>
+<aside id="journal" class="journal"><div class="journal-heading"><h2>牌桌记事</h2><button class="text-button" id="close-log" aria-label="关闭战况">×</button></div><div class="journal-portrait"><img id="journal-art" src="assets/hero-ember.svg" alt=""><span id="journal-hero-name"></span></div><p class="journal-caption">每一步，都在改变局势。</p><ol id="battle-log"></ol><div class="journal-bottom"><span>✦</span> 慢一点，想好再出牌。</div></aside>
+</div>
+</main>
+<div id="mulligan" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="mulligan-title"><section class="modal mulligan-modal"><p class="eyebrow">FIRST THINGS FIRST</p><h2 id="mulligan-title">留下一手好牌。</h2><p>点击想替换的牌，低费随从通常是不错的开局。</p><div id="mulligan-cards" class="mulligan-cards"></div><button class="primary" id="confirm-mulligan">保留手牌，开始对决 <span>→</span></button><small>你先手 · 每回合增加 1 点法力 · 英雄初始 26 点生命</small></section></div>
+<div id="card-detail" class="overlay detail-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="detail-title"><section class="modal detail-modal"><button class="close-modal" id="close-detail" aria-label="关闭卡牌详情">×</button><div id="detail-card"></div><div class="detail-copy"><p class="eyebrow" id="detail-type"></p><h2 id="detail-title"></h2><p id="detail-text"></p><div id="detail-keywords"></div><p class="detail-help" id="detail-help"></p></div></section></div>
+<div id="result" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="result-title"><section class="modal result-modal"><div id="result-symbol" class="result-symbol">✦</div><p class="eyebrow" id="result-eyebrow">A HAND WELL PLAYED</p><h2 id="result-title">漂亮的一局。</h2><p id="result-description"></p><div class="result-stats" id="result-stats"></div><div class="result-actions"><button class="primary" id="rematch">再战一局 <span>→</span></button><button class="secondary" id="share-challenge">复制同局挑战</button><button class="text-button" id="back-lobby">换个英雄试试</button></div><p class="feedback" id="share-feedback" role="status"></p><label id="share-fallback" hidden>挑战链接<input type="text" id="share-input" readonly></label></section></div>
+<div id="builder" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="builder-title"><section class="modal builder-modal"><div class="modal-header"><div><p class="eyebrow">MAKE IT YOUR OWN</p><h2 id="builder-title">你的牌组</h2></div><button class="close-modal" id="close-builder" aria-label="关闭组牌">×</button></div><p class="builder-subtitle">选择 20 张卡牌，每张最多 2 张。点击左侧卡牌加入，点击右侧牌组减去。</p><div class="builder-toolbar"><span id="builder-count">20 / 20</span><button class="text-button" id="preset-deck">恢复预组</button><button class="text-button" id="clear-deck">清空</button></div><div class="builder-columns"><div id="card-library" class="card-library"></div><div class="deck-panel"><h3 id="deck-title"></h3><div class="mana-curve" id="mana-curve" aria-label="牌组费用曲线"></div><div id="deck-list" class="deck-list"></div></div></div><div class="builder-actions"><span id="builder-message" role="status"></span><button class="primary" id="save-deck">保存牌组 <span>✓</span></button></div></section></div>
+<div id="rules" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="rules-title"><section class="modal rules-modal"><button class="close-modal" id="close-rules" aria-label="关闭说明">×</button><p class="eyebrow">WELCOME TO THE TABLE</p><h2 id="rules-title">三分钟，学会一局。</h2><ol class="rules-list"><li><b>花费法力，打出卡牌</b><p>每回合法力上限增加 1，最高 10。点击手牌，再点击发光的目标或“打出卡牌”。</p></li><li><b>用随从交换战场</b><p>点击一个可攻击的己方随从，再点敌方目标。随从交战会同时受到对方攻击力的伤害。新上场随从通常要等到下一回合。</p></li><li><b>把对手生命降到 0</b><p>双方初始 26 点生命，每回合各有一次 2 费英雄技能。战场最多 5 个随从，手牌最多 8 张，牌库耗尽会受到递增的疲劳伤害。</p></li></ol><div id="rules-keywords" class="rules-keywords"></div><button class="primary" id="understood">知道了，来一局 <span>→</span></button></section></div>
+<div id="confirm-leave" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="leave-title"><section class="modal small-modal"><p class="eyebrow">TAKE A BREATH</p><h2 id="leave-title">离开这场对决？</h2><p>当前对局会结束，不计入战绩。</p><div class="result-actions"><button class="primary" id="stay-button">继续对局</button><button class="secondary" id="confirm-leave-button">离开</button></div></section></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</div>
+</body>
+</html>
