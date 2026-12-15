@@ -5,17 +5,20 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const get=(key,fallback)=>{try{const v=localStorage.getItem('ember-'+key);return v===null?fallback:JSON.parse(v);}catch{return fallback;}};
 const put=(key,value)=>{try{localStorage.setItem('ember-'+key,JSON.stringify(value));}catch{/* Playing does not require storage. */}};
 const query=new URLSearchParams(location.search), querySeed=query.get('seed');
-const challenge=querySeed!==null&&/^\d{1,10}$/.test(querySeed)&&Number(querySeed)<=0xffffffff;
+let challenge=querySeed!==null&&/^\d{1,10}$/.test(querySeed)&&Number(querySeed)>0&&Number(querySeed)<=0xffffffff;
 const classes=Object.keys(C.classes), catalog=C.all.map(c=>c.id), levels={easy:'轻松',normal:'标准',hard:'进阶'};
+const hasLevel=id=>Object.hasOwn(levels,id);
 const icon={ember:'✹',grove:'❦',forge:'⬡'};
 const labels={taunt:'盾',shield:'圣',rush:'冲',lifesteal:'吸'};
-let faction=classes.includes(query.get('hero'))?query.get('hero'):get('hero','ember');if(!C.classes[faction])faction='ember';
+let faction=classes.includes(query.get('hero'))?query.get('hero'):get('hero','ember');if(!classes.includes(faction))faction='ember';
 let game=null,options=null,selected=null,mulliganSet=new Set(),draft=[],draftFaction='ember';
 let generation=0,aiTimer=null,lastEventId=0,toastTimer=null,lastDamage={},sound=!!get('sound',false),audio=null,attackPair=null;
 let records=get('records',{wins:0,losses:0,draws:0}),openBefore=null,returnFocus=null,matchSaved=null;
 let currentFocusModal=null;
 const localDeck=id=>{const list=get('deck-'+id,null);return new Engine.Game({faction:id}).validDeck(list,id);};
-const sharedDeck=()=>{const value=query.get('deck');if(!value)return null;const ids=value.split('.').map(n=>catalog[parseInt(n,36)]);return ids.length===20?ids:null;};
+const sharedDeck=()=>{const value=query.get('deck');if(!value||value.length>79)return null;const codes=value.split('.');if(codes.length!==20||codes.some(n=>!/^[0-9a-z]{1,2}$/i.test(n)||!catalog[parseInt(n,36)]))return null;const ids=codes.map(n=>catalog[parseInt(n,36)]);const valid=new Engine.Game({faction}).validDeck(ids,faction);return ids.every((id,i)=>id===valid[i])?valid:null;};
+const friendRounds=()=>{const n=Number(query.get('beat'));return query.get('won')==='1'&&Number.isInteger(n)&&n>0&&n<=1000?n:0;};
+function leaveChallenge(){if(!challenge)return;challenge=false;$('challenge-banner').hidden=true;const url=new URL(location.href);url.search='';history.replaceState(null,'',url);showToast('已更改对局设置，下一局将使用新的随机发牌。');}
 function randomSeed(){try{return crypto.getRandomValues(new Uint32Array(1))[0]||1;}catch{return(Date.now()>>>0)||1;}}
 function showToast(text){$('toast').textContent=text;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),2400);}
 function playSound(type){
@@ -23,12 +26,12 @@ function playSound(type){
   for(const[freq,delay,duration]of patterns[type]||patterns.select){const o=audio.createOscillator(),g=audio.createGain(),now=audio.currentTime;o.type=type==='attack'?'triangle':'sine';o.frequency.value=freq;g.gain.setValueAtTime(.001,now+delay);g.gain.exponentialRampToValueAtTime(type==='attack'?.065:.038,now+delay+.014);g.gain.exponentialRampToValueAtTime(.001,now+delay+duration);o.connect(g);g.connect(audio.destination);o.start(now+delay);o.stop(now+delay+duration);}
  }catch{/* Audio is optional. */}
 }
-function cardHTML(id,extra='',index=null,instance=null){const c=C.cards[id];if(!c)return'';const type=c.type==='minion'?'随从':'法术';const costClass=game&&game.state.phase==='playing'&&game.state.active===0&&!extra.includes('preview')?(c.cost<=game.state.players[0].mana&&(c.type!=='minion'||game.state.players[0].board.length<5)?'playable':'unaffordable'):'';
+function cardHTML(id,extra='',index=null,instance=null){const c=C.cards[id];if(!c)return'';const type=c.type==='minion'?'随从':'法术';const costClass=game&&game.state.phase==='playing'&&game.state.active===0&&!extra.includes('preview')?(c.cost<=game.state.players[0].mana&&(c.type!=='minion'||game.state.players[0].board.length<5)&&(!c.target||game.targets(0,c.target).length)?'playable':'unaffordable'):'';
  return `<button type="button" class="card ${c.rarity==='epic'?'epic':''} ${costClass} ${extra}" ${index!==null?`data-card="${index}"`:''} ${instance?`data-hand-uid="${instance.uid}"`:''} data-id="${c.id}" aria-label="${esc(c.name)}，${c.cost} 费${type}，${c.type==='minion'?c.atk+' 攻击 '+c.hp+' 生命，':''}${esc(c.text)}" ${extra.includes('preview')?'tabindex="-1"':''}><span class="card-cost">${c.cost}</span><img class="card-art" src="assets/${c.art}.svg" alt="" draggable="false"><span class="card-name">${c.name}</span><span class="card-text">${c.text.replace(/(嘲讽|圣盾|突袭|亡语|战吼|吸血)/g,'<b>$1</b>')}</span><span class="card-type">${type}</span>${c.type==='minion'?`<span class="stat attack-stat">${c.atk}</span><span class="stat health-stat">${c.hp}</span>`:''}</button>`;
 }
 function renderHeroes(){
  $('heroes').innerHTML=classes.map(id=>{const h=C.classes[id];return `<button type="button" class="hero-option" style="--class-color:${h.color}" data-hero="${id}" aria-pressed="${faction===id}" aria-label="${h.name} ${h.hero}，${h.tag}"><div class="hero-illustration"><img src="assets/hero-${id}.svg" alt="${h.name}的原创插画" draggable="false"><span class="hero-choice-mark">✓</span></div><div class="hero-copy"><div class="hero-card-kicker"><span>${h.hero}</span><span>${h.tag}</span></div><h3>${h.name}</h3><p>${h.intro}</p><div class="hero-deck-meta"><span><strong>${icon[id]}</strong> ${h.power}</span><span>20 张卡牌</span></div></div></button>`;}).join('');
- const custom=get('deck-'+faction,null);$('builder-button').innerHTML=(custom?'编辑牌组':'查看牌组')+' <span>↗</span>';
+ const custom=get('deck-'+faction,null);$('builder-button').innerHTML=(challenge?'查看挑战牌组':custom?'编辑牌组':'查看牌组')+' <span>↗</span>';
  $('record').textContent='本机战绩 '+(records.wins||0)+' 胜 / '+(records.losses||0)+' 负';
 }
 function openModal(id){returnFocus=document.activeElement;currentFocusModal=id;$(id).hidden=false;requestAnimationFrame(()=>{const element=$(id).querySelector('button:not([disabled]),input,select');element?.focus({preventScroll:true});});}
@@ -37,9 +40,9 @@ function detail(id,help=''){const c=C.cards[id];if(!c)return;openBefore=currentF
 function closeDetail(){closeModal('card-detail');currentFocusModal=openBefore;openBefore=null;}
 function begin(rematch=false){
  generation++;clearTimeout(aiTimer);selected=null;mulliganSet.clear();lastEventId=0;elapsedAI=0;attackPair=null;
- const difficulty=levels[$('difficulty').value]?$('difficulty').value:'normal';
- if(!rematch||!options){options={seed:challenge?Number(querySeed):randomSeed(),faction,difficulty:challenge&&levels[query.get('level')]?query.get('level'):difficulty,deck:challenge&&sharedDeck()?sharedDeck():localDeck(faction)};if(challenge&&classes.includes(query.get('foe')))options.enemy=query.get('foe');}
- game=new Engine.Game(options);options.enemy=game.state.players[1].faction;
+ const difficulty=hasLevel($('difficulty').value)?$('difficulty').value:'normal';
+ if(!rematch||!options){options={seed:challenge?Number(querySeed):randomSeed(),faction,difficulty:challenge&&hasLevel(query.get('level'))?query.get('level'):difficulty,deck:challenge?(sharedDeck()||C.starter(faction)):localDeck(faction)};if(challenge&&classes.includes(query.get('foe')))options.enemy=query.get('foe');}
+ game=new Engine.Game(options);options.deck=game.validDeck(options.deck,options.faction);options.seed=game.state.seed;options.enemy=game.state.players[1].faction;
  $('lobby').hidden=true;$('match').hidden=false;document.body.classList.add('battling');$('result').hidden=true;$('match-label').textContent=levels[options.difficulty]+'对局 · '+C.classes[options.faction].name+' 对 '+C.classes[options.enemy].name;
  $('journal-art').src='assets/hero-'+options.enemy+'.svg';$('journal-hero-name').textContent=C.classes[options.enemy].hero+' · '+C.classes[options.enemy].name;
  render();renderMulligan();openModal('mulligan');playSound('select');window.scrollTo({top:0,behavior:'instant'});
@@ -72,7 +75,7 @@ function render(){if(!game)return;const s=game.state,p=s.players[0],e=s.players[
  $('hand-count').textContent=p.hand.length+' / 8';$('mana-text').textContent=p.mana+' / '+p.maxMana+' 法力';$('deck-count').textContent='牌库 '+p.deck.length;$('hand-notice').textContent=p.fatigue?'疲劳 '+p.fatigue:'';
  $('turn-indicator').textContent=s.phase==='mulligan'?'准备起手牌':s.phase==='finished'?'对局结束':own?'你的回合 · '+s.round:'对手思考中';$('turn-indicator').parentElement.classList.toggle('ai-turn',!own);
  let hint=own?'选择手牌，或点击随从攻击':s.phase==='playing'?'对手正在选择出牌与交换':' ';let canPlay=false;
- if(selected?.type==='card'){const c=C.cards[p.hand[selected.index]?.id];if(c){hint=c.cost>p.mana?'法力不足，还差 '+(c.cost-p.mana)+' 点':c.type==='minion'&&p.board.length>=5?'战场已满，最多 5 个随从':c.target?'选择发光的目标':'已选中「'+c.name+'」';canPlay=c.cost<=p.mana&&!c.target&&!(c.type==='minion'&&p.board.length>=5);}}
+ if(selected?.type==='card'){const c=C.cards[p.hand[selected.index]?.id];if(c){hint=c.cost>p.mana?'法力不足，还差 '+(c.cost-p.mana)+' 点':c.type==='minion'&&p.board.length>=5?'战场已满，最多 5 个随从':c.target?(game.targets(0,c.target).length?'选择发光的目标':'场上没有这张牌的可选目标'):'已选中「'+c.name+'」';canPlay=c.cost<=p.mana&&!c.target&&!(c.type==='minion'&&p.board.length>=5);}}
  if(selected?.type==='attack')hint='点击发光的敌方目标';if(selected?.type==='power')hint=C.classes[faction].powerTarget?'选择技能目标':'使用英雄技能';
  $('selection-hint').textContent=hint;$('cancel-select').hidden=!selected;$('inspect-selected').hidden=!selected||selected.type==='power';$('play-selected').hidden=!canPlay;$('play-selected').disabled=!own;
  $('end-turn').disabled=!own;$('end-turn').innerHTML=own?'结束回合 <span>→</span>':'对手回合 <span>⋯</span>';
@@ -112,14 +115,14 @@ function scheduleAI(){clearTimeout(aiTimer);const gen=generation;elapsedAI=0;con
 function finish(){generation++;clearTimeout(aiTimer);selected=null;const win=game.state.winner===0,draw=game.state.winner===-1;
  records=get('records',{wins:0,losses:0,draws:0});records[draw?'draws':win?'wins':'losses']=(records[draw?'draws':win?'wins':'losses']||0)+1;put('records',records);put('match',null);
  $('result-symbol').textContent=draw?'◇':win?'✦':'❧';$('result-eyebrow').textContent=draw?'A TABLE SHARED':win?'A HAND WELL PLAYED':'EVERY HAND TEACHES';$('result-title').textContent=draw?'棋逢对手。':win?'漂亮的一局。':'再想一步，就不一样。';
- const beat=Number(query.get('beat'))||0;$('result-description').textContent=win?(challenge&&beat?(game.state.round<=beat?'你在 '+game.state.round+' 回合内赢下了朋友的同局挑战。':'赢下来了！朋友用了 '+beat+' 回合，你用了 '+game.state.round+' 回合。'):'你的随从与法术，完成了最后的配合。'):draw?'两个英雄同时倒下。下一局再分胜负。':'试试保留更低费的起手牌，优先处理威胁随从。';
+ const beat=friendRounds();$('result-description').textContent=win?(challenge&&beat?(game.state.round<=beat?'你用 '+game.state.round+' 回合获胜，追平或超过了朋友 '+beat+' 回合的成绩。':'赢下来了！朋友用了 '+beat+' 回合，你用了 '+game.state.round+' 回合。'):'你的随从与法术，完成了最后的配合。'):draw?'两个英雄同时倒下。下一局再分胜负。':'试试保留更低费的起手牌，优先处理威胁随从。';
  const p=game.state.players[0];$('result-stats').innerHTML=`<div><b>${game.state.round}</b><small>交锋回合</small></div><div><b>${Math.max(0,p.hp)}</b><small>剩余生命</small></div><div><b>${levels[options.difficulty]}</b><small>对手强度</small></div>`;
  $('share-feedback').textContent='';$('share-fallback').hidden=true;playSound(win?'win':'lose');const gen=generation;setTimeout(()=>{if(gen===generation)openModal('result');},650);
 }
 function saveMatch(){if(!game||game.state.phase==='finished')return;put('match',{version:1,state:game.getState(),options});}
-function backLobby(){generation++;clearTimeout(aiTimer);currentFocusModal=null;document.querySelectorAll('.overlay').forEach(el=>el.hidden=true);$('match').hidden=true;$('lobby').hidden=false;document.body.classList.remove('battling');$('journal').classList.remove('open');selected=null;put('match',null);renderHeroes();window.scrollTo({top:0,behavior:'instant'});$('start-button').focus({preventScroll:true});}
+function backLobby(){generation++;clearTimeout(aiTimer);currentFocusModal=null;document.querySelectorAll('.overlay').forEach(el=>el.hidden=true);$('match').hidden=true;$('lobby').hidden=false;document.body.classList.remove('battling');$('journal').classList.remove('open');selected=null;matchSaved=null;put('match',null);if(!challenge)$('challenge-banner').hidden=true;renderHeroes();window.scrollTo({top:0,behavior:'instant'});$('start-button').focus({preventScroll:true});}
 function inspectSelected(){if(!selected)return;if(selected.type==='card'){const c=game.state.players[0].hand[selected.index];if(c)detail(c.id);}else if(selected.type==='attack'){const m=game.state.players[0].board.find(m=>m.uid===selected.uid);if(m)detail(m.id,'当前战场属性为 '+m.atk+' 攻击 / '+m.hp+' 生命。');}}
-function showBuilder(){draftFaction=faction;draft=localDeck(faction).slice();renderBuilder();openModal('builder');}
+function showBuilder(){draftFaction=faction;draft=(challenge?(sharedDeck()||C.starter(faction)):localDeck(faction)).slice();renderBuilder();openModal('builder');}
 function renderBuilder(){const counts={};draft.forEach(id=>counts[id]=(counts[id]||0)+1);const list=C.all.filter(c=>c.faction==='neutral'||c.faction===draftFaction).sort((a,b)=>a.cost-b.cost||a.name.localeCompare(b.name,'zh-CN'));
  $('builder-title').textContent=C.classes[draftFaction].name+' · 组牌';$('builder-count').textContent=draft.length+' / 20';$('deck-title').textContent=C.classes[draftFaction].hero+'的牌组';$('save-deck').disabled=draft.length!==20;
  $('card-library').innerHTML=list.map(c=>`<button class="library-card" data-library="${c.id}" ${counts[c.id]>=2||draft.length>=20?'disabled':''} aria-label="加入${c.name}，${c.cost}费，已有${counts[c.id]||0}张"><img src="assets/${c.art}.svg" alt=""><span class="library-cost">${c.cost}</span><span class="library-count">${counts[c.id]||0}/2</span><strong>${c.name}</strong><small>${c.type==='minion'?c.atk+'/'+c.hp+' · ':''}${c.text}</small></button>`).join('');
@@ -127,13 +130,13 @@ function renderBuilder(){const counts={};draft.forEach(id=>counts[id]=(counts[id
  const curve=Array(7).fill(0);draft.forEach(id=>curve[Math.min(6,C.cards[id].cost-1<0?0:C.cards[id].cost-1)]++);const max=Math.max(1,...curve);$('mana-curve').innerHTML=curve.map((n,i)=>`<div class="curve-bar" style="height:${Math.max(2,n/max*34)}px" aria-label="${i+1}${i===6?'费及以上':'费'}，${n}张"><span>${i===6?'7+':i+1}</span></div>`).join('');
  $('builder-message').textContent=draft.length===20?'牌组已满。点击右侧卡牌减去后，可再加入新牌。':'还需要 '+(20-draft.length)+' 张卡牌。';
 }
-function shareLink(){const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('seed',options.seed);url.searchParams.set('hero',options.faction);url.searchParams.set('foe',options.enemy);url.searchParams.set('level',options.difficulty);url.searchParams.set('deck',options.deck.map(id=>catalog.indexOf(id).toString(36)).join('.'));url.searchParams.set('beat',game.state.round);url.searchParams.set('won',game.state.winner===0?'1':'0');return url.href;}
+function shareLink(){const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('seed',options.seed);url.searchParams.set('hero',options.faction);url.searchParams.set('foe',options.enemy);url.searchParams.set('level',options.difficulty);url.searchParams.set('deck',options.deck.map(id=>catalog.indexOf(id).toString(36)).join('.'));if(game.state.winner===0)url.searchParams.set('beat',game.state.round);url.searchParams.set('won',game.state.winner===0?'1':'0');return url.href;}
 async function share(){const link=shareLink();let done=false;try{await navigator.clipboard.writeText(link);done=true;}catch{/* The selected link below works without Clipboard API. */}
  if(!done){$('share-fallback').hidden=false;$('share-input').value=link;$('share-input').focus();$('share-input').select();$('share-input').setSelectionRange(0,link.length);try{done=document.execCommand('copy');}catch{}}
- if(done)$('share-fallback').hidden=true;$('share-feedback').textContent=done?'同局挑战已复制。朋友打开，就能挑战同一副牌序。':'已选中挑战链接，可长按复制。';
+ if(done)$('share-fallback').hidden=true;$('share-feedback').textContent=done?'挑战已复制。朋友会使用相同英雄、卡组和初始发牌，换牌与操作会改变战况。':'已选中挑战链接，可长按复制。';
 }
 // Events are delegated so a freshly drawn card has the same touch and keyboard behavior.
-$('heroes').addEventListener('click',e=>{const b=e.target.closest('[data-hero]');if(!b)return;faction=b.dataset.hero;put('hero',faction);renderHeroes();playSound('select');});
+$('heroes').addEventListener('click',e=>{const b=e.target.closest('[data-hero]');if(!b)return;if(faction!==b.dataset.hero)leaveChallenge();faction=b.dataset.hero;put('hero',faction);renderHeroes();playSound('select');});
 $('start-button').addEventListener('click',()=>begin());$('rematch').addEventListener('click',()=>{$('result').hidden=true;begin(true);});$('back-lobby').addEventListener('click',backLobby);
 $('mulligan-cards').addEventListener('click',e=>{const c=e.target.closest('[data-card]');if(!c)return;const i=Number(c.dataset.card);mulliganSet.has(i)?mulliganSet.delete(i):mulliganSet.add(i);renderMulligan();});$('confirm-mulligan').addEventListener('click',confirmMulligan);
 $('hand').addEventListener('click',e=>{const c=e.target.closest('[data-card]');if(!c||!game)return;if(game.state.active!==0||game.state.phase!=='playing'){detail(c.dataset.id,'等待对手回合结束后出牌。');return;}const index=Number(c.dataset.card);selected=selected?.type==='card'&&selected.index===index?null:{type:'card',index};playSound('select');render();});
@@ -155,12 +158,12 @@ $('play-selected').addEventListener('click',()=>{if(selected?.type==='card')act(
 $('battlefield').addEventListener('contextmenu',e=>{const c=e.target.closest('[data-id],[data-minion-id]');if(c){e.preventDefault();detail(c.dataset.id||c.dataset.minionId);}});
 $('builder-button').addEventListener('click',showBuilder);$('close-builder').addEventListener('click',()=>closeModal('builder'));
 $('card-library').addEventListener('click',e=>{const b=e.target.closest('[data-library]');if(!b||b.disabled)return;const id=b.dataset.library;if(draft.length<20&&draft.filter(x=>x===id).length<2){draft.push(id);renderBuilder();playSound('select');}});
-$('deck-list').addEventListener('click',e=>{const b=e.target.closest('[data-remove]');if(!b)return;const i=draft.indexOf(b.dataset.remove);if(i>=0)draft.splice(i,1);renderBuilder();});$('preset-deck').addEventListener('click',()=>{draft=C.starter(draftFaction);renderBuilder();});$('clear-deck').addEventListener('click',()=>{draft=[];renderBuilder();});$('save-deck').addEventListener('click',()=>{if(draft.length!==20)return;put('deck-'+draftFaction,draft);closeModal('builder');renderHeroes();showToast('20 张牌已保存，下次对局使用这副牌组。');});
+$('deck-list').addEventListener('click',e=>{const b=e.target.closest('[data-remove]');if(!b)return;const i=draft.indexOf(b.dataset.remove);if(i>=0)draft.splice(i,1);renderBuilder();});$('preset-deck').addEventListener('click',()=>{draft=C.starter(draftFaction);renderBuilder();});$('clear-deck').addEventListener('click',()=>{draft=[];renderBuilder();});$('save-deck').addEventListener('click',()=>{if(draft.length!==20)return;leaveChallenge();put('deck-'+draftFaction,draft);closeModal('builder');renderHeroes();showToast('20 张牌已保存，下次对局使用这副牌组。');});
 $('share-challenge').addEventListener('click',share);$('close-detail').addEventListener('click',closeDetail);$('rules-button').addEventListener('click',()=>openModal('rules'));$('close-rules').addEventListener('click',()=>closeModal('rules'));$('understood').addEventListener('click',()=>closeModal('rules'));
 $('leave-button').addEventListener('click',()=>openModal('confirm-leave'));$('stay-button').addEventListener('click',()=>closeModal('confirm-leave'));$('confirm-leave-button').addEventListener('click',backLobby);
 $('battle-log-button').addEventListener('click',()=>$('journal').classList.toggle('open'));$('close-log').addEventListener('click',()=>$('journal').classList.remove('open'));
 $('sound').addEventListener('click',()=>{sound=!sound;put('sound',sound);$('sound').setAttribute('aria-pressed',String(sound));$('sound').setAttribute('aria-label',sound?'关闭音效':'开启音效');if(sound)playSound('select');});
-$('difficulty').value=challenge&&levels[query.get('level')]?query.get('level'):levels[get('difficulty','normal')]?get('difficulty','normal'):'normal';$('difficulty').addEventListener('change',()=>put('difficulty',$('difficulty').value));
+$('difficulty').value=challenge&&hasLevel(query.get('level'))?query.get('level'):hasLevel(get('difficulty','normal'))?get('difficulty','normal'):'normal';$('difficulty').addEventListener('change',()=>{leaveChallenge();put('difficulty',$('difficulty').value);renderHeroes();});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
   if(!$('card-detail').hidden){closeDetail();return;}for(const id of['rules','builder','confirm-leave'])if(!$(id).hidden){closeModal(id);return;}if(selected){selected=null;render();return;}$('journal').classList.remove('open');
@@ -170,7 +173,7 @@ document.addEventListener('keydown',e=>{
 for(const id of['rules','builder','card-detail','confirm-leave'])$(id).addEventListener('click',e=>{if(e.target!==$(id))return;if(id==='card-detail')closeDetail();else closeModal(id);});
 $('rules-keywords').innerHTML=Object.values(C.keywords).map(k=>`<div><b>${k.name}</b>${k.text}</div>`).join('');
 $('sound').setAttribute('aria-pressed',String(sound));$('sound').setAttribute('aria-label',sound?'关闭音效':'开启音效');renderHeroes();
-if(challenge){$('challenge-banner').hidden=false;const beat=Number(query.get('beat'))||0;$('challenge-banner').textContent='收到同局挑战 · '+C.classes[faction].name+' 对 '+(C.classes[query.get('foe')]?.name||'AI')+'。'+(query.get('won')==='1'&&beat?'朋友在 '+beat+' 回合获胜。':'试试用同一副牌序赢下对手。')+' 可以先查看牌组，开始对决时使用分享者的原牌组。';}
+if(challenge){$('challenge-banner').hidden=false;const beat=friendRounds();$('challenge-banner').textContent='收到同局挑战 · '+C.classes[faction].name+' 对 '+(classes.includes(query.get('foe'))?C.classes[query.get('foe')].name:'AI')+'。'+(beat?'朋友在 '+beat+' 回合获胜。':'用相同初始发牌挑战对手。')+' 换牌与操作会改变战况。修改英雄、强度或保存牌组后，将开始新的随机对局。';}
 // A saved local game can resume after a mobile tab is reloaded.
 matchSaved=get('match',null);
 if(!challenge&&matchSaved?.version===1&&matchSaved.state?.phase==='playing'&&matchSaved.options){

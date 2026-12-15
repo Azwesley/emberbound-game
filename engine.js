@@ -6,15 +6,15 @@ const copy=v=>JSON.parse(JSON.stringify(v));
 class Game{
  constructor(options={}){
   const seed=Number(options.seed)>>>0||20261215;
-  const factions=Object.keys(C.classes), own=options.faction in C.classes?options.faction:'ember';
-  const enemy=options.enemy in C.classes?options.enemy:factions.filter(v=>v!==own)[seed%2];
+  const factions=Object.keys(C.classes), own=factions.includes(options.faction)?options.faction:'ember';
+  const enemy=factions.includes(options.enemy)?options.enemy:factions.filter(v=>v!==own)[seed%2];
   this.state={seed,rng:seed,phase:'mulligan',active:0,round:0,serial:1,winner:null,events:[],eventId:0,difficulty:options.difficulty||'normal',players:[own,enemy].map((faction,side)=>({side,faction,hp:HEALTH,maxHp:HEALTH,armor:0,mana:0,maxMana:0,powerUsed:false,hand:[],board:[],deck:[],fatigue:0,turns:0,graveyard:0}))};
   this.state.players.forEach((p,i)=>{p.deck=this.shuffle(this.validDeck(options[i===0?'deck':'enemyDeck'],p.faction));for(let j=0;j<(i===0?3:4);j++)this.draw(i,true);});
   this.state.players[1].hand.push(this.instance('coin'));
  }
  validDeck(ids,faction){
   if(!Array.isArray(ids)||ids.length!==20)return C.starter(faction);
-  const counts={};
+  const counts=Object.create(null);
   if(ids.some(id=>{const c=C.cards[id];counts[id]=(counts[id]||0)+1;return !c||c.token||(c.faction!=='neutral'&&c.faction!==faction)||counts[id]>2;}))return C.starter(faction);
   return ids.slice();
  }
@@ -40,7 +40,7 @@ class Game{
  targets(side,kind){const friend=side,enemy=1-side;const refs=who=>[{side:who,hero:true},...this.state.players[who].board.map(m=>({side:who,uid:m.uid}))];if(kind==='enemy')return refs(enemy);if(kind==='enemyMinion')return refs(enemy).filter(r=>!r.hero);if(kind==='friendly')return refs(friend);if(kind==='friendlyMinion')return refs(friend).filter(r=>!r.hero);return[];}
  targetAllowed(side,kind,ref){if(!kind)return !ref;return this.targets(side,kind).some(r=>r.side===ref?.side&&(r.hero?!!ref.hero:!ref.hero&&r.uid===ref.uid));}
  spellPower(side){return this.state.players[side].board.reduce((n,m)=>n+(C.cards[m.id].passive==='spellPower'?1:0),0);}
- damage(ref,amount){const t=this.target(ref);if(!t||amount<=0)return 0;if(!ref.hero&&t.shield){t.shield=false;this.event('shield','圣盾抵挡了伤害',{...ref,value:0});return 0;}let received=amount;if(ref.hero){const blocked=Math.min(t.armor,amount);t.armor-=blocked;received-=blocked;}const actual=Math.min(Math.max(0,t.hp),received);t.hp-=received;this.event('damage','受到 '+amount+' 点伤害',{...ref,value:amount});return actual;}
+ damage(ref,amount){const t=this.target(ref);if(!t||amount<=0)return 0;if(!ref.hero&&t.shield){t.shield=false;this.event('shield','圣盾抵挡了伤害',{...ref,value:0});return 0;}let received=amount;if(ref.hero){const blocked=Math.min(t.armor,amount);t.armor-=blocked;received-=blocked;}t.hp-=received;this.event('damage','受到 '+amount+' 点伤害',{...ref,value:amount});return amount;}
  heal(ref,amount){const t=this.target(ref);if(!t)return;const old=t.hp;t.hp=Math.min(t.maxHp,t.hp+amount);if(t.hp>old)this.event('heal','恢复 '+(t.hp-old)+' 点生命',{...ref,value:t.hp-old});}
  summon(side,id,weak=false){const p=this.state.players[side];if(p.board.length>=MAX_BOARD)return null;const c=C.cards[id],m={...this.instance(id),atk:c.atk,hp:c.hp,maxHp:c.hp,taunt:c.keywords.includes('taunt'),shield:c.keywords.includes('shield'),rush:c.keywords.includes('rush'),lifesteal:c.keywords.includes('lifesteal'),sick:true,attacked:false,frozen:0};if(weak)m.atk=m.hp=m.maxHp=1;p.board.push(m);this.event('summon',this.name(side)+'召唤了'+c.name,{side,uid:m.uid,id});return m;}
  effect(side,e,ref=null,spell=false){
