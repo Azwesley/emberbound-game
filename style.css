@@ -12,3 +12,24 @@ body.battling .site-header{height:56px}body.battling .brand{font-size:14px}body.
 .card-library{grid-auto-rows:max-content}.library-card{min-height:135px}.library-card img{flex:none}.library-card>strong{flex:none}.library-card>small{min-height:25px;flex:none}
 @media(max-width:700px){.library-card{min-height:118px}.library-card>small{min-height:31px}.library-card>strong{line-height:1.5}}
 #share-input{font-size:16px;width:100%;min-height:42px;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}#share-fallback{display:block;text-align:left;font-size:11px;line-height:1.7;margin-top:9px}
+
+/* Keep action messages above the play area and leave the hand accessible. */
+body.battling .toast{bottom:auto;top:max(6px,env(safe-area-inset-top,0px));width:max-content;max-width:min(94vw,560px);padding:7px 13px;line-height:1.45}
+.battlefield,.mulligan-cards{-webkit-user-select:none;user-select:none}
+.hand{justify-content:safe center}
+.card-text{padding-bottom:10px}
+.card-text>span{display:block}
+@media(max-width:700px){
+  .hand{justify-content:flex-start}
+  .hand-heading{font-size:10px}
+  .card-name{font-size:9px}
+  .hand .card-text{font-size:9px;line-height:1.25}
+  .hand .card-art{height:58px}
+  .battle-controls>.primary{min-height:39px}
+  .minion-name{font-size:8px}
+  .battle-layout{padding-bottom:max(7px,env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:365px){
+  .minion-name{font-size:7px}
+  .hand-heading{font-size:9px}
+}
